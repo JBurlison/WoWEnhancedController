@@ -35,6 +35,7 @@ NativeField.lua
 Phrases.lua
 Theme.lua
 KeyboardTheme.lua
+ListStyle.lua
 Placement.lua
 Keyboard.lua
 Mandarin-zhCN.lua

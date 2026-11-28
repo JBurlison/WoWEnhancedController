@@ -5620,6 +5620,116 @@
       "우편으로",
       "添加到邮件",
       "加入郵件"
+    ],
+    "%d-%d of %d": [
+      "%d-%d von %d",
+      "%d-%d sur %d",
+      "%d-%d de %d",
+      "%d-%d di %d",
+      "%d-%d de %d",
+      "%d-%d из %d",
+      "%d-%d / %d",
+      "%d-%d / %d",
+      "%d-%d / %d"
+    ],
+    "Action": [
+      "Aktion",
+      "Action",
+      "Acción",
+      "Azione",
+      "Ação",
+      "Действие",
+      "행동",
+      "动作",
+      "動作"
+    ],
+    "Backpack": [
+      "Rucksack",
+      "Sac à dos",
+      "Mochila",
+      "Zaino",
+      "Mochila",
+      "Рюкзак",
+      "소지품",
+      "行囊",
+      "背包"
+    ],
+    "Bag %d": [
+      "Tasche %d",
+      "Sac %d",
+      "Bolsa %d",
+      "Borsa %d",
+      "Bolsa %d",
+      "Сумка %d",
+      "가방 %d",
+      "背包 %d",
+      "背包 %d"
+    ],
+    "Insert": [
+      "Einfügen",
+      "Insérer",
+      "Insertar",
+      "Inserisci",
+      "Inserir",
+      "Вставить",
+      "삽입",
+      "插入",
+      "插入"
+    ],
+    "Press a button...": [
+      "Taste drücken...",
+      "Appuyez sur un bouton...",
+      "Pulsa un botón...",
+      "Premi un pulsante...",
+      "Pressione um botão...",
+      "Нажмите кнопку...",
+      "버튼을 누르세요...",
+      "请按手柄按键…",
+      "請按控制器按鈕…"
+    ],
+    "Press a key...": [
+      "Taste drücken...",
+      "Appuyez sur une touche...",
+      "Pulsa una tecla...",
+      "Premi un tasto...",
+      "Pressione uma tecla...",
+      "Нажмите клавишу...",
+      "키를 누르세요...",
+      "请按键盘按键…",
+      "請按鍵盤按鍵…"
+    ],
+    "Rebind": [
+      "Belegen",
+      "Assigner",
+      "Asignar",
+      "Assegna",
+      "Atribuir",
+      "Назначить",
+      "재지정",
+      "改键",
+      "重新綁定"
+    ],
+    "Scroll": [
+      "Scrollen",
+      "Défiler",
+      "Desplazar",
+      "Scorri",
+      "Rolar",
+      "Прокрутка",
+      "스크롤",
+      "滚动",
+      "捲動"
+    ],
+    "Tracked": [
+      "Verfolgt",
+      "Suivie",
+      "En seguimiento",
+      "Tracciata",
+      "Acompanhada",
+      "Отслеживается",
+      "추적 중",
+      "已追踪",
+      "已追蹤"
     ]
   }
 }

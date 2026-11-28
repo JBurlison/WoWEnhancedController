@@ -18,10 +18,12 @@ function CreateFrame(kind,name,parent,template)
     if template=="WoWEnhancedControllerIconPickerTemplate" then
         local b=create("Frame",nil,f);f.BorderBox=b
         b.OkayButton=create("Button",nil,b);b.CancelButton=create("Button",nil,b)
-        b.EditBoxHeaderText=b:CreateFontString();b.IconSelectorEditBox=create("EditBox",nil,b)
+        b.EditBoxHeaderText=b:CreateFontString();b.EditBoxHeaderText:SetFontObject(GameFontHighlight)
+        b.IconSelectorEditBox=create("EditBox",nil,b)
         b.IconSelectorEditBox.SetIconSelector=function()end
         b.IconTypeDropdown=create("Button",nil,b)
-        b.SelectedIconArea={SelectedIconButton=create("Button",nil,b),SelectedIconText={SelectedIconDescription=b:CreateFontString()}}
+        local desc=b:CreateFontString();desc:SetFontObject(GameFontHighlight)
+        b.SelectedIconArea={SelectedIconButton=create("Button",nil,b),SelectedIconText={SelectedIconDescription=desc}}
         local icon=b.SelectedIconArea.SelectedIconButton
         function icon:SetIconTexture(value)self.icon=value end
         function icon:GetIconTexture()return self.icon end

@@ -62,7 +62,8 @@ class AppearanceTests(unittest.TestCase):
             W.db.keyboardAppearance.buttons="gold";k:Draw()
             assert(key().normalTexture=="Interface\\\\Common\\\\dark-goldframe-button" and key():GetNormalTexture().vertexColor[1]==1)
             W.db.keyboardAppearance.buttons="classic";W.Options.OpenBindings()
-            assert(W.Options.bindingEditor.rows[2].cells[1].template=="KeyBindingFrameBindingButtonTemplate")
+            local cell=W.Options.bindingEditor.rows[2].cells[1]
+            assert(cell.template==nil and not cell.keyboardArt and not cell.normalTexture)
             local ordinary=W.Theme.Button(UIParent,"ordinary");W.Theme.Regular(ordinary)
             assert(ordinary.normalTexture=="Interface\\\\Common\\\\dark-goldframe-button")
         ''')

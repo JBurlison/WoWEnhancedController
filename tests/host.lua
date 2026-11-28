@@ -118,11 +118,14 @@ function methods:SetColorTexture(...) self.color={...} end
 function methods:SetGradient(orientation, low, high) self.gradient={orientation,low,high};self.vertexColor=nil end
 function methods:SetTextInsets(...) self.textInsets={...} end
 function methods:SetText(s)
+    if self.kind=="FontString" and s~=nil and s~="" then
+        assert(self.fontObject or self.fontFile, "FontString:SetText(): Font not set")
+    end
     self.text=s;self.cursor=#s;self.highlight=nil
     if (self.kind=="Button"or self.kind=="CheckButton")and s~=""and not self.label then
         self.label=object("FontString",nil,self);self.label:SetFontObject(self.normalFont or GameFontNormal)
     end
-    if self.label then self.label.text=s end
+    if self.label then self.label:SetText(s) end
     if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self,false) end
 end
 function methods:ClearHighlightText() self.highlight=nil end
@@ -172,11 +175,16 @@ function methods:SetEnabled(value) self.enabled=value end
 for _,state in ipairs({"Normal","Pushed","Highlight"}) do
     local key=state:lower().."Texture"
     methods["Set"..state.."Texture"]=function(self,asset)
+        assert(self.kind=="Button" or self.kind=="CheckButton","Button method called on "..tostring(self.kind))
         assert(asset~=nil,"Set"..state.."Texture requires a TextureAsset")
         self[key]=asset
     end
-    methods["Clear"..state.."Texture"]=function(self) self[key]=nil end
+    methods["Clear"..state.."Texture"]=function(self)
+        assert(self.kind=="Button" or self.kind=="CheckButton","Button method called on "..tostring(self.kind))
+        self[key]=nil
+    end
     methods["Get"..state.."Texture"]=function(self)
+        assert(self.kind=="Button" or self.kind=="CheckButton","Button method called on "..tostring(self.kind))
         if self[key]==nil then return end
         local regionKey=key.."Region"
         if not self[regionKey]then self[regionKey]=object("Texture",nil,self)end

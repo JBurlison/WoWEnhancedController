@@ -175,9 +175,13 @@ end
 function K:Select(row, col)
     self.navColumn = nil
     if self.focused then
-        self.focused.focus:Hide()
-        W.Theme.Prompt(self.focused, self.focused.basePrompt, self.focused.promptMode)
-        if self.focused.linkEntry then W.Links:RowPrompt(self.focused, false) end
+        if self.focused.linkManaged then
+            if self.focused.focus then self.focused.focus:Hide() end
+        else
+            self.focused.focus:Hide()
+            W.Theme.Prompt(self.focused, self.focused.basePrompt, self.focused.promptMode)
+            if self.focused.linkEntry then W.Links:RowPrompt(self.focused, false) end
+        end
     end
     self.selectedRow = W.Clamp(row, 1, #self.rows)
     local controls = self.rows[self.selectedRow]
@@ -192,7 +196,13 @@ function K:Select(row, col)
         end
         self.focused = nil; return
     end
-    self.focused = b; b.focus:SetShown(not b.messageSlot)
+    self.focused = b
+    if b.linkManaged then
+        if b.focus then b.focus:Show() end
+        if self.linking then W.Links:SelectChanged(self, b) end
+        return
+    end
+    b.focus:SetShown(not b.messageSlot)
     if W.Input and not b.messageSlot and #b.basePrompt == 0 then W.Theme.Prompt(b, { "primary" }, b.promptMode == "combo" and "combo" or "corner") end
     if self.linking then
         if b.linkIndex then self.linking.index = b.linkIndex end
@@ -303,6 +313,7 @@ function K:Draw(message, skipSync)
     self.rows, self.used, self.labelsUsed, self.focused = {}, 0, 0, nil
     if self.linking then W.Links:Draw(self, message); return end
     W.Links:HideControls()
+    self.focusButton:Show()
     if self.channels then self:DrawChannels(); return end
     local c = self:Context()
     self.destination:SetFontObject(W.Theme.Font("GameFontNormal"))
