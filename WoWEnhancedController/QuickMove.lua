@@ -38,19 +38,38 @@ function Q:Available()
         and not (W.Blocker and W.Blocker()) and not W.Focus()
         and not (W.Keyboard.frame and W.Keyboard.frame:IsShown())
         and not (W.Radial.frame and W.Radial.frame:IsShown())
+        and not (W.Launcher and W.Launcher:IsShown())
+        and not (W.MacroEditor and W.MacroEditor.frame and W.MacroEditor.frame:IsShown())
+        and not (SettingsPanel and SettingsPanel:IsShown())
         and not call(GetCursorInfo) and call(SpellIsTargeting) ~= true
         and not visible(MerchantFrame) and not visible(TradeFrame)
         and not visible(AuctionHouseFrame) and not visible(AuctionFrame)
         and not (self:Owner() == MailFrame and self.mailLocked)
 end
 
-function Q:Describe(button)
+function Q:PadKey()
+    local first, second = call(GetBindingKey, "WEC_QUICK_MOVE")
+    for _, key in ipairs({ first, second }) do
+        if W.ControlBindings and W.ControlBindings.IsPad(key) then return key end
+    end
+    local key = W.db and W.db.quickMoveButton
+    if key == nil then key = "PAD3" end
+    if type(key) == "string" and key ~= "" and W.ControlBindings and W.ControlBindings.IsPad(key)
+        and not key:match("^PADD") then
+        return key
+    end
+    return nil
+end
+
+function Q:Describe(button, includeMailAttachments)
     if not self:Available() or not visible(button) or W.Call(button, "IsForbidden") == true
         or W.Call(button, "IsEnabled") == false then return end
     local owner = self:Owner()
     local entry = { button = button, owner = owner, revision = self.revision }
     local slot = W.Call(button, "GetID")
-    if owner == MailFrame then
+    -- Mail frames natively bind PAD3 to Send / Reply in Forever, so controller
+    -- shortcuts stay off mail attachment slots and only attach from bags.
+    if owner == MailFrame and includeMailAttachments then
         for _, candidate in ipairs(OpenMailFrame and OpenMailFrame.OpenMailAttachments or {}) do
             if candidate == button and visible(OpenMailFrame) then
                 entry.kind, entry.mail, entry.slot = "inbox", InboxFrame and InboxFrame.openMailID, slot
@@ -59,7 +78,7 @@ function Q:Describe(button)
                 local _, _, icon, count = call(GetInboxItem, entry.mail, slot)
                 local _, _, _, _, _, cod = call(GetInboxHeaderInfo, entry.mail)
                 entry.icon, entry.count, entry.cod = icon, count, cod
-                entry.label = "Move to bags"
+                entry.label = "To bags"
                 if type(entry.link) == "string" and type(count) == "number" and type(OpenMailAttachment_OnClick) == "function" then return entry end
                 return
             end
@@ -69,7 +88,7 @@ function Q:Describe(button)
                 entry.kind, entry.slot = "outgoing", slot
                 entry.link = call(GetSendMailItemLink, slot)
                 local _, _, icon, count = call(GetSendMailItem, slot)
-                entry.icon, entry.count, entry.label = icon, count, "Move to bags"
+                entry.icon, entry.count, entry.label = icon, count, "To bags"
                 if type(entry.link) == "string" and type(count) == "number" and type(ClickSendMailItemButton) == "function" then return entry end
                 return
             end
@@ -96,7 +115,7 @@ function Q:Describe(button)
     entry.guid = location and C_Item and call(C_Item.GetItemGUID, location)
     if type(entry.guid) ~= "string" or type(entry.link) ~= "string" or type(entry.count) ~= "number" then return end
     entry.kind = bankItem and "withdraw" or owner == BankFrame and "deposit" or "attach"
-    entry.label = bankItem and "Move to bags" or owner == BankFrame and "Move to bank" or "Attach to mail"
+    entry.label = bankItem and "To bags" or owner == BankFrame and "To bank" or "To mail"
     if owner == BankFrame then
         entry.bankType = W.Call(BankFrame, "GetActiveBankType")
         if entry.bankType == nil or not C_Bank or call(C_Bank.CanUseBank, entry.bankType) ~= true then return end
@@ -104,38 +123,55 @@ function Q:Describe(button)
     return entry
 end
 
-function Q:Current()
-    local button
+function Q:Current(includeMailAttachments)
     if W.ControllerMode() then
-        button = W.Call(SmartNavigation, "GetCurrentButton")
-        if button == self.button then return self.selected and self:Describe(self.selected.button) end
-        return self:Describe(button)
+        return self:Describe(W.Call(SmartNavigation, "GetCurrentButton"), includeMailAttachments)
     end
     local foci = call(GetMouseFoci)
     if type(foci) == "table" then
         for _, focus in ipairs(foci) do
-            local entry = self:Describe(focus)
+            local entry = self:Describe(focus, includeMailAttachments)
             if entry then return entry end
         end
     else
-        local entry = self:Describe(W.Call(GameTooltip, "GetOwner"))
+        local entry = self:Describe(W.Call(GameTooltip, "GetOwner"), includeMailAttachments)
         if entry then return entry end
-    end
-    -- Retain the explicitly highlighted mouse item while moving to the button.
-    -- The button's icon/tooltip identifies it; every activation revalidates it.
-    if self.selected then
-        local entry = self:Describe(self.selected.button)
-        if same(entry, self.selected) then return entry end
     end
 end
 
+function Q:ReleaseShortcut()
+    self.boundKey, self.waitForUp = nil, nil
+    if self.inputOwner and not W.Combat() then ClearOverrideBindings(self.inputOwner) end
+end
+function Q:BindShortcut(key, force)
+    if not key or W.Combat() then self:ReleaseShortcut(); return false end
+    if not self.inputOwner then
+        self.inputOwner, self.inputButton = W.CreateControllerInput("QuickMove", function()
+            self:Clear()
+        end, function(_, token, down)
+            self:OnShortcut(token, down)
+        end)
+        if not self.inputOwner then return false end
+    end
+    if self.boundKey == key and not force then return true end
+    ClearOverrideBindings(self.inputOwner)
+    local ok, installed = pcall(SetOverrideBindingClick, self.inputOwner, true, key, self.inputButton:GetName(), key)
+    if not ok or installed == false then self:ReleaseShortcut(); return false end
+    local button = key:match("(PAD[%w]+)$") or key
+    if self.boundKey ~= key then
+        self.waitForUp = IsKeyDown and IsKeyDown(button) and key or nil
+    end
+    self.boundKey = key
+    return true
+end
 function Q:Clear()
     self.selected, self.held = nil, nil
-    if self.button and W.Call(GameTooltip, "IsOwned", self.button) then GameTooltip:Hide() end
-    if self.button then self.button:Hide() end
+    self:ReleaseShortcut()
+    if self.prompt then self.prompt:Hide() end
 end
-function Q:Activate(entry)
-    if not same(entry, self:Describe(entry and entry.button)) then return false end
+
+function Q:Activate(entry, includeMailAttachments)
+    if not same(entry, self:Describe(entry and entry.button, includeMailAttachments)) then return false end
     if entry.kind == "inbox" then
         -- This native helper keeps the client's COD alert/confirmation flow.
         OpenMailAttachment_OnClick(entry.button, entry.slot)
@@ -148,7 +184,7 @@ function Q:Activate(entry)
             -- text focus; release only that automatic focus before rechecking.
             if W.Focus() == SendMailNameEditBox then W.Call(SendMailNameEditBox, "ClearFocus") end
         end
-        if not visible(SendMailFrame) or not same(entry, self:Describe(entry.button)) then return false end
+        if not visible(SendMailFrame) or not same(entry, self:Describe(entry.button, includeMailAttachments)) then return false end
         C_Container.UseContainerItem(entry.bag, entry.slot)
     elseif entry.kind == "deposit" then
         local location = ItemLocation:CreateFromBagAndSlot(entry.bag, entry.slot)
@@ -166,54 +202,113 @@ function Q:Activate(entry)
     self:Clear()
     return true
 end
-function Q:Press(down, origin)
+function Q:Press(down, origin, token)
+    local includeMail = origin == "binding" and not W.ControllerMode()
     if down then
         if self.held then return end -- Ignore key repeat and overlapping presses.
-        local entry = self:Current()
-        if entry then self.held = { entry = entry, origin = origin, controller = W.ControllerMode() } end
+        local entry = self:Current(includeMail)
+        if entry then self.held = { entry = entry, origin = origin, token = token, controller = W.ControllerMode(), includeMail = includeMail } end
         return
     end
     local held = self.held
     self.held = nil
-    if not held or held.origin ~= origin or held.controller ~= W.ControllerMode()
-        or not same(held.entry, self:Current()) then return false end
-    return self:Activate(held.entry)
+    if not held or held.origin ~= origin or held.token ~= token or held.controller ~= W.ControllerMode()
+        or not same(held.entry, self:Current(held.includeMail)) then return false end
+    return self:Activate(held.entry, held.includeMail)
+end
+function Q:OnShortcut(token, down)
+    if not token or token ~= self.boundKey then return end
+    if self.waitForUp == token then
+        if not down then self.waitForUp = nil end
+        return
+    end
+    if not W.ControllerMode() then self:Clear(); return end
+    return self:Press(down, "shortcut", token)
 end
 function Q:Binding(state)
     return self:Press(state == "down", "binding")
 end
 
-function Q:Refresh()
-    if not self.button then return end
-    if not self:Available() then self:Clear(); return end
-    local entry = self:Current()
+function Q:Paint(entry, key)
+    local prompt = self.prompt
+    local fontSize = W.db and W.db.fontSize or 14
+    local iconSize = math.max(18, math.floor(fontSize * 1.45 + 0.5))
+    local padX, rightPad, gap = 10, 10, 7
+    local height = math.max(28, iconSize + 8, fontSize + 14)
+    prompt:ClearAllPoints()
+    prompt:SetPoint("TOP", entry.button, "BOTTOM", 0, -2)
+    prompt.text:SetFontObject(W.Theme.Font("GameFontHighlight"))
+    prompt.text:SetTextColor(1, 1, 1, 1)
+    local text = W.L[entry.label]
+    prompt.text:SetText(text)
+    local textWidth = math.ceil(W.Call(prompt.text, "GetStringWidth") or (#text * fontSize * 0.55))
+    local atlas = W.Input:TokenIcon(key)
+    if atlas then
+        local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)
+        -- Match native InputIconTextureMixin's 5-unit compensation for 76x75 canvases.
+        local padding = info and info.width == 76 and info.height == 75 and 5 or 0
+        prompt.icon:SetAtlas(atlas)
+        prompt.icon:ClearAllPoints()
+        prompt.icon:SetPoint("LEFT", prompt, "LEFT", padX - padding, 0)
+        prompt.icon:SetSize(iconSize + padding * 2, iconSize + padding * 2)
+        prompt.icon:Show()
+        prompt.keyLabel:Hide()
+        prompt.text:ClearAllPoints()
+        prompt.text:SetPoint("LEFT", prompt, "LEFT", padX + iconSize + gap, 0)
+        prompt:SetSize(padX + iconSize + gap + textWidth + rightPad, height)
+    else
+        prompt.icon:Hide()
+        local keyText = "[" .. W.Input:TokenLabel(key) .. "]"
+        prompt.keyLabel:SetFontObject(W.Theme.Font("GameFontHighlightSmall"))
+        prompt.keyLabel:SetTextColor(1, 1, 1, 1)
+        prompt.keyLabel:SetText(keyText)
+        local keyWidth = math.ceil(W.Call(prompt.keyLabel, "GetStringWidth") or (#keyText * 7))
+        prompt.keyLabel:ClearAllPoints()
+        prompt.keyLabel:SetPoint("LEFT", prompt, "LEFT", padX, 0)
+        prompt.keyLabel:Show()
+        prompt.text:ClearAllPoints()
+        prompt.text:SetPoint("LEFT", prompt, "LEFT", padX + keyWidth + gap, 0)
+        prompt:SetSize(padX + keyWidth + gap + textWidth + rightPad, height)
+    end
+    prompt:Show()
+end
+
+function Q:EnsureHooks()
+    if self.hookedNav then return end
+    if SmartNavigation and type(SmartNavigation.SelectButton) == "function" and type(hooksecurefunc) == "function" then
+        self.hookedNav = true
+        hooksecurefunc(SmartNavigation, "SelectButton", function()
+            if self.bankOpen or self.mailOpen then self:Refresh(true) end
+        end)
+    end
+end
+
+function Q:Refresh(forceBind)
+    if not self.prompt then return end
+    self:EnsureHooks()
+    if not self:Available() or not W.ControllerMode() then
+        if self.selected or self.boundKey or self.prompt:IsShown() then self:Clear() end
+        return
+    end
+    local key = self:PadKey()
+    local entry = key and self:Current(false) or nil
+    if not entry then
+        if self.selected or self.boundKey or self.prompt:IsShown() then self:Clear() end
+        return
+    end
+    local prev = self.selected
+    local targetChanged = not prev or prev.button ~= entry.button or prev.owner ~= entry.owner or prev.kind ~= entry.kind
+    if not self:BindShortcut(key, forceBind or targetChanged) then
+        self:Clear()
+        return
+    end
     self.selected = entry
-    if not entry then self.button:Hide(); return end
-    local button = self.button
-    if button:GetParent() ~= entry.owner then button:SetParent(entry.owner) end
-    button:ClearAllPoints()
-    button:SetPoint("TOP", entry.owner, "BOTTOM", 0, -52)
-    W.Theme.ButtonFonts(button)
-    button:SetText(W.L[entry.label])
-    local label = button:GetFontString()
-    local width = W.Call(label, "GetStringWidth") or 180
-    button:SetSize(math.max(210, width + 60), math.max(30, W.db.fontSize + 14))
-    button.itemIcon:SetTexture(entry.icon)
-    local key, secondary = call(GetBindingKey, "WEC_QUICK_MOVE")
-    if W.ControllerMode() and type(secondary) == "string" and secondary:find("PAD", 1, true)
-        and (type(key) ~= "string" or not key:find("PAD", 1, true)) then key = secondary end
-    local atlas = W.ControllerMode() and W.Input:TokenIcon(key)
-    button.hint:SetShown(atlas ~= nil and atlas ~= false)
-    if atlas then button.hint:SetAtlas(atlas) end
-    button.keyLabel:SetText(key and not atlas and (call(GetBindingText, key, "KEY_") or key) or "")
-    button:Show()
+    self:Paint(entry, key)
 end
 function Q:OnEvent(event)
-    if event == "INPUT_DEVICE_INTERFACE_TRANSITION" then
-        -- Keep the displayed item when the user reaches for its mouse button.
-        -- A press started in another input mode must still be cancelled.
-        self.held = nil
-        self:Refresh()
+    if event == "INPUT_DEVICE_INTERFACE_TRANSITION" or event == "UPDATE_BINDINGS" or event == "GAME_PAD_ACTIVE_CHANGED" then
+        self.held, self.waitForUp = nil, nil
+        self:Refresh(true)
         return
     end
     self.revision = self.revision + 1
@@ -225,34 +320,38 @@ function Q:OnEvent(event)
     elseif event == "MAIL_LOCK_SEND_ITEMS" then self.mailLocked = true
     elseif event == "MAIL_UNLOCK_SEND_ITEMS" then self.mailLocked = false
     elseif event == "PLAYER_LEAVING_WORLD" then self.bankOpen, self.mailOpen = false, false end
-    self.driver:SetShown(self.bankOpen or self.mailOpen or false)
+    local active = self.bankOpen or self.mailOpen or false
+    self.driver:SetShown(active)
+    if active and event ~= "PLAYER_REGEN_DISABLED" and event ~= "GAME_PAD_DISCONNECTED" then
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0, function() if self.bankOpen or self.mailOpen then self:Refresh(true) end end)
+        end
+    end
 end
 function Q:Init()
     self.bankOpen, self.mailOpen = visible(BankFrame), visible(MailFrame)
-    local button = CreateFrame("Button", "WoWEnhancedControllerQuickMove", UIParent, "UIPanelButtonTemplate")
-    self.button = button
-    button:Hide(); button:SetClampedToScreen(true)
-    button.itemIcon = button:CreateTexture(nil, "ARTWORK")
-    button.itemIcon:SetSize(22, 22); button.itemIcon:SetPoint("LEFT", button, "LEFT", 6, 0)
-    button.hint = button:CreateTexture(nil, "OVERLAY")
-    button.hint:SetSize(26, 26); button.hint:SetPoint("RIGHT", button, "LEFT", -4, 0)
-    button.keyLabel = W.Theme.Label(button, "", "GameFontHighlightSmall")
-    button.keyLabel:SetPoint("RIGHT", button, "LEFT", -6, 0)
-    button:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
-    button:SetScript("OnClick", function(_, _, down) self:Press(down, "button") end)
-    button:SetScript("OnHide", function() self.held = nil end)
-    button:HookScript("OnEnter", function()
-        local entry = self.selected
-        if not entry or not same(entry, self:Describe(entry.button)) or not GameTooltip then return end
-        GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-        if entry.kind == "inbox" then GameTooltip:SetInboxItem(entry.mail, entry.slot)
-        elseif entry.kind == "outgoing" then GameTooltip:SetSendMailItem(entry.slot)
-        else GameTooltip:SetBagItem(entry.bag, entry.slot) end
-        GameTooltip:Show()
-    end)
-    button:HookScript("OnLeave", function()
-        if W.Call(GameTooltip, "IsOwned", button) then GameTooltip:Hide() end
-    end)
+    local prompt = CreateFrame("Frame", "WoWEnhancedControllerQuickMove", UIParent)
+    self.prompt = prompt
+    prompt:Hide(); prompt:SetClampedToScreen(true); prompt:EnableMouse(false)
+    prompt:SetFrameStrata("TOOLTIP"); prompt:SetFrameLevel(50)
+    if type(SmartNavigation_MarkFrameIgnored) == "function" then pcall(SmartNavigation_MarkFrameIgnored, prompt) end
+    prompt.bg = prompt:CreateTexture(nil, "BACKGROUND")
+    prompt.bg:SetAllPoints()
+    prompt.bg:SetColorTexture(0.04, 0.04, 0.05, 0.86)
+    prompt.icon = prompt:CreateTexture(nil, "OVERLAY")
+    prompt.keyLabel = W.Theme.Label(prompt, "", "GameFontHighlightSmall")
+    prompt.keyLabel:Hide()
+    prompt.text = W.Theme.Label(prompt, "", "GameFontHighlight")
+    prompt.text:SetWordWrap(false)
+    prompt.text:SetJustifyH("LEFT")
+    self:EnsureHooks()
+    if EventRegistry and EventRegistry.RegisterCallback then
+        EventRegistry:RegisterCallback("Gamepad.RefreshFrameFocus", function()
+            if (self.bankOpen or self.mailOpen) and C_Timer and C_Timer.After then
+                C_Timer.After(0, function() if self.bankOpen or self.mailOpen then self:Refresh(true) end end)
+            end
+        end, self)
+    end
     local driver = CreateFrame("Frame")
     self.driver = driver
     driver:SetScript("OnEvent", function(_, event) self:OnEvent(event) end)
@@ -264,7 +363,7 @@ function Q:Init()
     for _, event in ipairs({ "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_INBOX_UPDATE",
         "MAIL_SEND_INFO_UPDATE", "MAIL_LOCK_SEND_ITEMS", "MAIL_UNLOCK_SEND_ITEMS", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED",
         "PLAYERBANKSLOTS_CHANGED", "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-        "PLAYER_LEAVING_WORLD", "GAME_PAD_DISCONNECTED", "INPUT_DEVICE_INTERFACE_TRANSITION", "UPDATE_BINDINGS" }) do
+        "PLAYER_LEAVING_WORLD", "GAME_PAD_ACTIVE_CHANGED", "GAME_PAD_DISCONNECTED", "INPUT_DEVICE_INTERFACE_TRANSITION", "UPDATE_BINDINGS" }) do
         pcall(driver.RegisterEvent, driver, event)
     end
     driver:SetShown(self.bankOpen or self.mailOpen)

@@ -1,6 +1,6 @@
 local addonName, W = ...
 _G.WoWEnhancedController = W
-W.name, W.version = addonName, "1.2.1"
+W.name, W.version = addonName, "1.3.0"
 W.frames, W.adapters, W.drafts = {}, {}, {}
 
 function W.Secret(value)
@@ -29,9 +29,13 @@ function W.InitDB()
     if type(WoWEnhancedControllerDB) ~= "table" then WoWEnhancedControllerDB = {} end
     W.db = WoWEnhancedControllerDB
     local defaults = { enabled = true, activation = "controller", style = "Xbox", swapNintendo = true,
-        scale = 1, fontSize = 14, largeKeys = false, quickMove = true, phrases = {}, bindings = {}, phraseBanks = {}, placements = {}, schema = 1 }
+        scale = 1, fontSize = 14, largeKeys = false, quickMove = true, quickMoveButton = "PAD3", phrases = {}, bindings = {}, phraseBanks = {}, placements = {}, schema = 1 }
     for key, value in pairs(defaults) do if W.db[key] == nil then W.db[key] = W.Copy(value) end end
     if type(W.db.quickMove) ~= "boolean" then W.db.quickMove = true end
+    if type(W.db.quickMoveButton) ~= "string"
+        or (W.db.quickMoveButton ~= "" and (not W.db.quickMoveButton:match("^PAD[%w]+$") or W.db.quickMoveButton:match("^PADD"))) then
+        W.db.quickMoveButton = "PAD3"
+    end
     if type(W.db.textKeys)~="table" then W.db.textKeys=nil end
     if type(W.db.minimapVisible) ~= "boolean" then W.db.minimapVisible = true end
     W.db.minimapAngle = tonumber(W.db.minimapAngle) or 225

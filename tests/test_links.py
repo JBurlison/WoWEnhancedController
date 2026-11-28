@@ -12,7 +12,7 @@ class LinkTests(unittest.TestCase):
             HOST.bag={};HOST.equipped={};HOST.recipeOwner=171
             local function link(id,name)return "|cffffffff|Hitem:"..id..":0:0:0|h["..name.."]|h|r"end
             HOST.link=link
-            for i=1,7 do HOST.bag[i]={link=link(i,"Item "..i),guid="bag"..i,icon=100+i,count=i}end
+            for i=1,15 do HOST.bag[i]={link=link(i,"Item "..i),guid="bag"..i,icon=100+i,count=i}end
             C_Container={GetContainerNumSlots=function(b)return b==0 and #HOST.bag or 0 end,
                 GetContainerItemLink=function(b,s)return b==0 and HOST.bag[s] and HOST.bag[s].link end,
                 GetContainerItemInfo=function(b,s)local i=b==0 and HOST.bag[s];return i and {iconFileID=i.icon,stackCount=i.count}end}
@@ -81,7 +81,7 @@ class LinkTests(unittest.TestCase):
         self.quest_log()
         self.run_lua('''
             local k,l=W.Keyboard,W.Links;l:Open(k)
-            for i=2,5 do k.rows[1][1].run() end
+            k.rows[1][5].run()
             local entries=k.linking.entries
             assert(#entries==4 and entries[1].id==11 and entries[2].kind=="objective" and entries[4].id==12)
             k:Select(4,1);HOST.count=4;HOST.Press("PAD1")
@@ -156,7 +156,7 @@ class LinkTests(unittest.TestCase):
 
     def test_original_selection_raw_link_insert_then_undo_without_sending(self):
         self.run_lua('''
-            local k=W.Keyboard;W.Links:Open(k);assert(k.linking and not k.quickVisible and #k.linking.entries==7)
+            local k=W.Keyboard;W.Links:Open(k);assert(k.linking and not k.quickVisible and #k.linking.entries==15)
             assert(HOST.tip[1]=="bag" and HOST.tip[2]==0 and HOST.tip[3]==1)
             assert(HOST.chat:GetText()=="before selected after")
             k:Action("confirm");k:Action("space");assert(k.linking and #HOST.sent==0)
@@ -187,14 +187,14 @@ class LinkTests(unittest.TestCase):
     def test_controller_scrolls_all_entries_and_modifiers_do_not_edit_or_send(self):
         self.run_lua('''
             local k=W.Keyboard;W.Links:Open(k);local seen={}
-            for i=1,12 do if k.focused.linkIndex then seen[k.focused.linkIndex]=true end;k:Move(0,1)end
-            for i=1,7 do assert(seen[i])end
-            k:Select(2,1)
+            for i=1,16 do if k.focused.linkIndex then seen[k.focused.linkIndex]=true end;k:Move(0,1)end
+            for i=1,15 do assert(seen[i])end
+            W.Links:Scroll(k,0);k:Select(2,1)
             for _,token in ipairs({"PADLSHOULDER","PADRSHOULDER","PADLTRIGGER","PADRTRIGGER","PADLSTICK","PADRSTICK","PAD3","PAD4","PADFORWARD"})do HOST.Press(token)end
-            assert(k.linking and HOST.chat:GetText()=="before selected after" and #HOST.sent==0 and not k.assigning)
-            W.Links:Scroll(k,0);k:Select(5,1);k:Move(0,1)
-            assert(k.linking.offset==1 and k.focused.linkEntry.slot==5 and k.rows[2][1].linkEntry.slot==2)
-            k:Move(0,-1);k:Move(0,-1);k:Move(0,-1);k:Move(0,-1)
+            assert(k.linking and k.linking.source==1 and HOST.chat:GetText()=="before selected after" and #HOST.sent==0 and not k.assigning)
+            W.Links:Scroll(k,0);k:Select(13,1);k:Move(0,1)
+            assert(k.linking.offset==1 and k.focused.linkEntry.slot==13 and k.rows[2][1].linkEntry.slot==2)
+            for i=1,12 do k:Move(0,-1) end
             assert(k.linking.offset==0 and k.focused.linkEntry.slot==1)
             for _,row in ipairs(k.rows)do for _,b in ipairs(row)do assert(b:GetText()~="Previous"and b:GetText()~="Next")end end
             W.Links:Close(k);for _,b in ipairs(k.pool)do if b:IsShown()then assert(not b.linkEntry and (not b.linkIcon or not b.linkIcon:IsShown()))end end
@@ -203,16 +203,42 @@ class LinkTests(unittest.TestCase):
     def test_native_scrollbar_drag_wheel_bounds_and_shrinking_list(self):
         self.run_lua('''
             local k,l=W.Keyboard,W.Links;l:Open(k);local bar=l.scrollBar
-            assert(bar:IsShown()and bar.visibleExtent==4/7 and bar.panExtent==1/3)
+            assert(bar:IsShown()and bar.visibleExtent==12/15 and bar.panExtent==1/3)
             bar:SetScrollPercentage(1);assert(k.linking.offset==3 and k.rows[2][1].linkEntry.slot==4)
             assert(k.mouseEditing==nil)
             local row=k.rows[2][1];row:GetScript("OnMouseWheel")(row,1)
             assert(k.linking.offset==2 and k.rows[2][1].linkEntry.slot==3)
             l:Scroll(k,-100);assert(k.linking.offset==0);l:Scroll(k,100);assert(k.linking.offset==3)
-            HOST.bag[7]=nil;HOST.bag[6]=nil;HOST.bag[5]=nil;HOST.bag[4]=nil
+            for i=4,15 do HOST.bag[i]=nil end
             l:OnEvent("BAG_UPDATE_DELAYED");l:Tick(k)
             assert(k.linking.offset==0 and not bar:IsShown())
             l:Close(k);assert(not bar:IsShown()and bar.cancelled)
+        ''')
+
+    def test_ornate_tabbed_list_bumper_tabs_right_stick_and_borderless_rows(self):
+        self.quest_log()
+        self.run_lua('''
+            local k,l=W.Keyboard,W.Links;l:Open(k)
+            assert(l.chrome:IsShown() and l.inset:IsShown() and l.promptBar:IsShown())
+            assert(#k.rows[1]==5 and k.rows[1][1].tabSelected and not k.rows[1][1].keyboardArt)
+            local row1=k.rows[2][1]
+            assert(not row1.keyboardArt and not row1.normalTexture)
+            assert(row1.selectBg:IsShown() and row1.selectBg.gradient[1]=="HORIZONTAL")
+            assert(row1.pointer:IsShown() and row1.pointer.atlas=="gamepad-largecursor")
+            assert(row1.linkLabel:GetText():find("|cffffffff%[Item 1%]|r",1,false))
+            assert(l.rangeText:GetText()=="1-12 of 15")
+            assert(not k.rows[3][1].selectBg:IsShown() and not k.rows[3][1].pointer:IsShown())
+            W.Input.waitNeutral=false
+            assert(k.frame:GetScript("OnGamepadStick")(k.frame,"Camera",0,-1)==false)
+            assert(k.linking.offset==1 and l.rangeText:GetText()=="2-13 of 15")
+            k.frame:GetScript("OnGamepadStick")(k.frame,"Camera",0,0)
+            HOST.Press("PADRSHOULDER");assert(k.linking.source==2 and k.rows[1][2].tabSelected)
+            HOST.Press("PADLSHOULDER");assert(k.linking.source==1 and k.rows[1][1].tabSelected)
+            HOST.Press("PADLSHOULDER");assert(k.linking.source==5 and k.rows[1][5].tabSelected)
+            assert(k.rows[2][1].linkMeta:GetText():find("Tracked",1,true))
+            l:Close(k)
+            assert(not l.chrome:IsShown() and not l.promptBar:IsShown())
+            assert(k.frame:GetScript("OnGamepadStick")(k.frame,"Camera",0,-1)==true)
         ''')
 
     def test_scroll_invalidates_held_select_and_never_reclaims_foreign_focus(self):

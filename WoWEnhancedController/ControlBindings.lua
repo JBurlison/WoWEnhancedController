@@ -50,6 +50,7 @@ function B.Get(scope, row, device)
     if scope=="general" then
         for _,token in ipairs(nativeKeys(id)) do if B.IsPad(token)==(device=="pad") then return token end end
         if id==wheelInput.."Toggle" and device=="pad" and B.DefaultR3() then return "PADRSTICK" end
+        if id=="WEC_QUICK_MOVE" and device=="pad" then return W.db.quickMoveButton or "" end
         return ""
     end
     if scope=="text" then
@@ -115,6 +116,7 @@ function B.ResetGeneral()
     end
     if #removed>0 and not pcall(SaveBindings,GetCurrentBindingSet()) then return restore() end
     W.db.radial.defaultR3=true
+    W.db.quickMoveButton="PAD3"
     return true
 end
 function B.Assign(scope,row,device,token)
@@ -122,8 +124,25 @@ function B.Assign(scope,row,device,token)
     if token~="" and B.IsPad(token)~=(device=="pad") then return false,W.L["Use the selected input device."] end
     local id=row[1]
     if scope=="general" then
-        local ok,err=setNative(id,device,token)
-        if not ok then return false,err end
+        if id=="WEC_QUICK_MOVE" and device=="pad" then
+            if token~="" and token:match("^PADD") then return false,W.L["D-pad directions are reserved for navigation."] end
+            if SetBinding and SaveBindings and GetCurrentBindingSet and GetBindingKey then
+                local ctx=context(id); local removed
+                for _,key in ipairs(nativeKeys(id)) do
+                    if B.IsPad(key) then
+                        if not SetBinding(key,nil,ctx) then return false,W.L["Could not change binding."] end
+                        removed=key
+                    end
+                end
+                if removed and not pcall(SaveBindings,GetCurrentBindingSet()) then
+                    SetBinding(removed,id,ctx); return false,W.L["Could not change binding."]
+                end
+            end
+            W.db.quickMoveButton=token
+        else
+            local ok,err=setNative(id,device,token)
+            if not ok then return false,err end
+        end
     elseif scope=="text" then
         if device=="pad" then return W.Options.AssignAction(id,token) end
         for other,key in pairs(W.db.textKeys or {}) do

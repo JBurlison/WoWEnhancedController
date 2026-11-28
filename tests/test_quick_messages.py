@@ -367,28 +367,36 @@ class QuickMessageTests(unittest.TestCase):
                 if b.OnSmartNavSelect then b:OnSmartNavSelect() end
             end
             local O=W.Options;O.OpenBindings();local f=O.bindingEditor
-            assert(not f:IsGamePadButtonEnabled())
-            for _,r in ipairs(f.rows) do if r.header and not r.expanded then r.button.action() end end
+            assert(not f:IsGamePadButtonEnabled() and #f.tabs==3 and f.inset:IsShown() and f.footerBar:IsShown())
             local side=CreateFrame("Button",nil,SettingsPanel)
-            for _,size in ipairs({14,20}) do
-                W.db.fontSize=size
-                f.rows[1].button:OnSmartNavSelect()
-                focus(f.rows[1].button)
-                for i,r in ipairs(f.visible) do
-                    assert(f.selected==r and not f.footerIndex)
-                    if r.cells and f.column==1 then focus(SmartNavigation.current.nav.RIGHT) end
-                    assert(r.header or f.column==2)
+            for tabIdx=1,3 do
+                for _,size in ipairs({14,20}) do
+                    W.db.fontSize=size
+                    focus(f.tabs[tabIdx])
+                    assert(f.tabFocused and f.tabIndex==tabIdx and f.tabs[tabIdx].tabSelected)
                     focus(SmartNavigation.current.nav.DOWN)
-                end
-                assert(f.footerIndex==1 and f.offset>0)
-                for i=#f.visible,1,-1 do
+                    for i,r in ipairs(f.visible) do
+                        assert(f.selected==r and not f.footerIndex and not f.tabFocused)
+                        assert(r.selectBg:IsShown() and r.selectBg.gradient[1]=="HORIZONTAL")
+                        assert(r.pointer:IsShown() and r.pointer.atlas=="gamepad-largecursor")
+                        if f.column==1 then focus(SmartNavigation.current.nav.RIGHT) end
+                        assert(f.column==2 and r.cells[2].glow:IsShown())
+                        focus(SmartNavigation.current.nav.DOWN)
+                    end
+                    assert(f.footerIndex==1)
+                    if tabIdx>=2 then assert(f.offset>0) end
+                    for i=#f.visible,1,-1 do
+                        focus(SmartNavigation.current.nav.UP)
+                        assert(f.selected==f.visible[i] and not f.footerIndex)
+                    end
+                    assert(f.offset==0)
                     focus(SmartNavigation.current.nav.UP)
-                    assert(f.selected==f.visible[i] and not f.footerIndex)
+                    assert(f.tabFocused and f.tabIndex==tabIdx)
                 end
-                assert(f.offset==0)
             end
-            local cell=f.rows[2].cells[2];focus(cell);cell.action()
-            assert(O.bindingCapture and f.inputOwner.binds.PAD2)
+            focus(f.tabs[2]);focus(SmartNavigation.current.nav.DOWN)
+            local cell=f.visible[1].cells[2];focus(cell);cell.action()
+            assert(O.bindingCapture and f.inputOwner.binds.PAD2 and f.visible[1].captureBg:IsShown())
             local click=f.inputButton:GetScript("OnClick")
             click(f.inputButton,"PAD2",true);click(f.inputButton,"PAD2",false)
             assert(not O.bindingCapture and not f.pad and not next(f.inputOwner.binds))
@@ -408,12 +416,15 @@ class QuickMessageTests(unittest.TestCase):
             assert(HOST.settingsOpened==1236 and O.bindingEditor:IsShown() and not W.Keyboard.frame:IsShown())
             local f=O.bindingEditor
             local function press(key)f:GetScript("OnGamePadButtonDown")(f,key);f:GetScript("OnGamePadButtonUp")(f,key)end
-            local typing, symbols
+            assert(f.tabIndex==1 and f.rangeText:GetText()=="1-9 of 9")
+            press("PADRSHOULDER")
+            assert(f.tabIndex==2 and f.activeScope=="text" and f.rangeText:GetText()=="1-11 of 14")
+            local symbols
             for _,row in ipairs(f.rows) do
-                if row.scope=="text" and row.header then typing=row end
                 if row.scope=="text" and row.data and row.data[1]=="symbols" then symbols=row end
             end
-            typing.button.action();symbols.cells[2].action();assert(O.bindingCapture)
+            assert(symbols and not symbols.cells[2].normalTexture and symbols.cells[2].padIcon:IsShown())
+            symbols.cells[2].action();assert(O.bindingCapture and symbols.cells[2]:GetText()==W.L["Press a button..."])
             press("PAD5");assert(W.db.actionBindings.symbols=="PAD5" and not O.bindingCapture)
             symbols.cells[2].action();press("PAD1");assert(O.bindingCapture and W.db.actionBindings.symbols=="PAD5")
             press("PAD2");assert(not O.bindingCapture)

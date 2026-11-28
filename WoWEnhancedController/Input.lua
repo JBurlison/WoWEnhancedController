@@ -100,8 +100,22 @@ function I:EndQuickAim()
     if self.quickCapture then self.quickCapture:Hide() end
     if W.Keyboard then W.Keyboard.quickAim = nil; W.Keyboard:PaintQuickAim() end
 end
+function I:SymbolIcon(symbol)
+    local style = self:Style()
+    if style == "Generic" then style = "Xbox" end
+    if symbol == "dpad" then
+        if style == "PlayStation" then return "gamepad-ps-dpadall-normal" end
+        if style == "Nintendo" then return "gamepad-switch-128x-dpad-all-normal" end
+        return "gamepad-xbox1-dpadall-normal"
+    elseif symbol == "rstick" then
+        if style == "PlayStation" then return "gamepad-ps-stickr-updown-normal" end
+        if style == "Nintendo" then return "gamepad-switch-128x-stick-r-updown-normal" end
+        return "gamepad-xbox1-stick-updown-normal"
+    end
+end
 function I:ResetHeld()
     self.held, self.stickDirection, self.stickNext = {}, nil, nil
+    self.scrollStickDir, self.scrollStickNext = nil, nil
     self.placementAt = nil
     self:EndQuickAim()
     self.waitNeutral = true
@@ -215,6 +229,10 @@ function I:Down(token)
     local action = self.reverse[token]
     local record = { action = action, session = k.session, generation = k.generation, at = GetTime() + 0.4 }
     self.held[token] = record
+    if k.linking and (token == "PADLSHOULDER" or token == "PADRSHOULDER") then
+        record.linkTab = token == "PADRSHOULDER" and 1 or -1
+        return false
+    end
     if (k.linking or k.channels) and action ~= "primary" and action ~= "back" and action ~= "focus" and not token:match("^PADD") then
         record.layer = true; return false
     end
@@ -273,6 +291,7 @@ function I:Up(token)
         if self.quickHold then self.quickHold.cancelled = true end
         k:ChangeQuickPage(record.page)
     elseif record.action == "focus" then W.FocusBinding()
+    elseif record.linkTab and k.linking then W.Links:StepSource(k, record.linkTab)
     elseif not record.layer and not self.quickHold and not record.direction and record.action then
         local action = record.action
         if k:Numeric() and k.view == "keys" then
@@ -294,6 +313,15 @@ function I:Stick(stick, x, y)
     if not self.active or not self:Eligible() then return true end
     if self.quickHold then
         if stick == "Camera" and not self.quickHold.cancelled then W.Keyboard:AimQuickWheel(x, y) end
+        return false
+    end
+    if stick == "Camera" and W.Keyboard.linking then
+        if self.waitNeutral then return false end
+        local dir = math.abs(y) > 0.45 and (y > 0 and -1 or 1) or nil
+        if dir ~= self.scrollStickDir then
+            self.scrollStickDir = dir; self.scrollStickNext = GetTime() + 0.35
+            if dir then W.Links:Scroll(W.Keyboard, W.Keyboard.linking.offset + dir) end
+        end
         return false
     end
     if stick ~= "Movement" then return true end
@@ -345,6 +373,10 @@ function I:Update()
         end
     end
     if self.stickDirection and now >= self.stickNext then self:MoveStick(self.stickDirection); self.stickNext = now + 0.10 end
+    if self.scrollStickDir and W.Keyboard.linking and now >= self.scrollStickNext then
+        W.Links:Scroll(W.Keyboard, W.Keyboard.linking.offset + self.scrollStickDir)
+        self.scrollStickNext = now + 0.08
+    end
 end
 function I:Init()
     self:Refresh()

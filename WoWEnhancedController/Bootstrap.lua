@@ -103,7 +103,7 @@ local function initialize()
     if EventRegistry and EventRegistry.RegisterCallback then
         EventRegistry:RegisterCallback("Gamepad.ShowMainMenu", function()
             W.WatchFocus(); W.Input:Release(); W.Input:RefreshWindows()
-            W.Launcher:Close(); W.Radial:SyncOwnership()
+            W.QuickMove:Clear(); W.Launcher:Close(); W.Radial:SyncOwnership()
         end, W)
         EventRegistry:RegisterCallback("Gamepad.HideMainMenu", function()
             -- Blizzard restores its own focus after this notification.

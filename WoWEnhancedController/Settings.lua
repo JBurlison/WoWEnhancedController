@@ -10,8 +10,9 @@ end
 local function canvasEntry()
     local f=O.bindingEditor
     if f and f:IsVisible() then
+        if f.tabFocused and f.tabs and f.tabs[f.tabIndex] then return f.tabs[f.tabIndex] end
         local row=f.selected
-        return f.footer[f.footerIndex] or row.button or row.cells[f.column]
+        return f.footer[f.footerIndex] or (row and (row.button or row.cells[f.column]))
     end
     f=O.appearanceFrame
     if f and f:IsVisible() then return f.controls[f.selected] end
