@@ -247,3 +247,30 @@ class SweepTests(unittest.TestCase):
             assert(B.Assign("general",row,"pad","") and not keys.PAD5 and keys.F10==row[1])
             assert(B.ResetGeneral() and not keys.F10 and keys.F1=="TOGGLEHELP" and W.db.radial.defaultR3)
         ''')
+
+    def test_sweep_highlight_scales_with_ring_diameter_and_resets_in_classic(self):
+        self.run_lua('''
+            local pos = {}
+            local origSetPoint = R.highlight.SetPoint
+            function R.highlight:SetPoint(point, x, y)
+                pos.point, pos.x, pos.y = point, x, y
+                return origSetPoint(self, point, x, y)
+            end
+            local function near(a, b) return math.abs(a - b) < 1e-6 end
+            for i=1,4 do HOST.units["party"..i]=nil end
+            R:Rebuild(); macro("Sweep")
+            point(0, 1); R:Paint()
+            local dualDiameter = W.db.radial.size * 1.16
+            assert(R.highlight:IsShown() and near(R.ring:GetWidth(), dualDiameter))
+            assert(near(R.highlight:GetWidth(), dualDiameter * 169 / 540))
+            assert(near(R.highlight:GetHeight(), dualDiameter * 165 / 540))
+            assert(near(pos.x, 0) and near(pos.y, dualDiameter * 150 / 540))
+
+            -- Switching back to Classic resets both ring and highlight to 1.0x.
+            macro("Classic"); R.hover = 1; R:Paint()
+            local classicDiameter = W.db.radial.size
+            assert(R.highlight:IsShown() and near(R.ring:GetWidth(), classicDiameter))
+            assert(near(R.highlight:GetWidth(), classicDiameter * 169 / 540))
+            assert(near(R.highlight:GetHeight(), classicDiameter * 165 / 540))
+            assert(near(pos.x, 0) and near(pos.y, classicDiameter * 150 / 540))
+        ''')

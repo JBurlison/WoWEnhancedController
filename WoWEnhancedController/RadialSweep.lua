@@ -81,6 +81,10 @@ function R:PaintSweep(stage, member, page)
     local dual = f:GetAttribute("dual")
     local diameter = W.db.radial.size * (dual and 1.16 or 1)
     if self.ring:GetWidth()~=diameter then self.ring:SetSize(diameter,diameter) end
+    local highlightWidth, highlightHeight = diameter*169/540, diameter*165/540
+    if self.highlight:GetWidth()~=highlightWidth or self.highlight:GetHeight()~=highlightHeight then
+        self.highlight:SetSize(highlightWidth, highlightHeight)
+    end
     layer:SetShown(dual)
     local choosingTarget = f:GetAttribute("mode") == "target" and (stage == "members" or not self.snapshot.raid)
     self.selectLabel:SetText(choosingTarget and W.L["Target"] or W.L["Select"])
@@ -139,7 +143,7 @@ function R:PaintSweep(stage, member, page)
             cell.label:SetText(W.Escape(action.label))
             cell:SetAlpha(stage=="spells" and 1 or .62)
             if spell==i then
-                local angle=(i-1)*math.pi/4; local radius=W.db.radial.size*150/540
+                local angle=(i-1)*math.pi/4; local radius=diameter*150/540
                 self.highlight:ClearAllPoints();self.highlight:SetPoint("CENTER",math.sin(angle)*radius,math.cos(angle)*radius)
                 self.highlight:SetRotation(-math.pi-angle);self.highlight:Show()
                 self.title:SetText(W.Escape(action.label))
