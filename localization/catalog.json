@@ -5444,6 +5444,39 @@
       "방향 패드",
       "十字键",
       "方向鍵"
+    ],
+    "To bags": [
+      "In Taschen",
+      "Vers sacs",
+      "A bolsas",
+      "In borse",
+      "Para bolsas",
+      "В сумки",
+      "가방으로",
+      "移至背包",
+      "移至背包"
+    ],
+    "To bank": [
+      "In Bank",
+      "En banque",
+      "Al banco",
+      "In banca",
+      "Para banco",
+      "В банк",
+      "은행으로",
+      "存入银行",
+      "存入銀行"
+    ],
+    "To mail": [
+      "An Post",
+      "Au courrier",
+      "Al correo",
+      "Alla posta",
+      "Para correio",
+      "В письмо",
+      "우편으로",
+      "添加到邮件",
+      "加入郵件"
     ]
   }
 }

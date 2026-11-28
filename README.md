@@ -46,7 +46,7 @@ To keep a healing mode on your usual shortcut, bind **Open targeting wheel** to 
 
 - **Create a macro.** Open **Macro creator** in the launcher. Choose a template or start from scratch, select your spells and conditions, and review the commands. **Save & bind** lets you place the macro on your controller bar.
 - **Browse minimap buttons.** Type `/wec minimap` outside combat, then use the D-pad to highlight a button and confirm to open it. You can assign a shortcut to **Navigate minimap buttons** in WoW’s key bindings.
-- **Move a stack at the bank or mailbox.** Highlight the item and choose **Move to bank**, **Move to bags**, or **Attach to mail**. To use a single button, assign **Quick move bank / mail item** in key bindings. Review the mail draft and press **Send** when you’re ready.
+- **Move a stack at the bank or mailbox.** Highlight an item in your bank or bags and press the quick-move controller shortcut (**X** on Xbox, **Square** on PlayStation, **Y** on Nintendo by default) shown under the slot (**To bags**, **To bank**, or **To mail**). Remap or unbind it under **Controller bindings → General shortcuts**. Review the mail draft and press **Send** when you’re ready.
 
 ## Help
 

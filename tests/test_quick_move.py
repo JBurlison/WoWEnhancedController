@@ -1,4 +1,4 @@
-"""Bank/mail quick move through production binding and mouse callbacks.
+"""Bank/mail contextual controller shortcut and inline prompt contracts.
 
 Native transfers are recorded, not emulated; client permissions need WoW.
 """
@@ -40,11 +40,28 @@ class QuickMoveTests(unittest.TestCase):
             Item={CreateFromItemGUID=function(_,guid)return {guid=guid}end}
             GetCursorInfo=function()return HOST.cursor end
             SpellIsTargeting=function()return HOST.targeting end
-            SmartNavigation={GetCurrentButton=function()return HOST.selected end}
+            SmartNavigation={
+                GetCurrentButton=function()return HOST.selected end,
+                SelectButton=function(self,button)HOST.selected=button end,
+            }
             GetMouseFoci=function()return HOST.mouse and {HOST.mouse}or {}end
-            GetBindingKey=function(action)assert(action=="WEC_QUICK_MOVE");return HOST.moveKey,HOST.moveKey2 end
+            GetBindingKey=function(action)
+                if action=="WEC_QUICK_MOVE" then return HOST.moveKey,HOST.moveKey2 end
+            end
             function HOST.MoveEvent(event)W.QuickMove.driver:GetScript("OnEvent")(W.QuickMove.driver,event)end
             function HOST.MoveTick()W.QuickMove.driver:GetScript("OnUpdate")(W.QuickMove.driver,.11)end
+            function HOST.ShortcutEdge(key,down)
+                local q=W.QuickMove
+                local binding=q.inputOwner and q.inputOwner.binds and q.inputOwner.binds[key]
+                if not binding then return false end
+                local button=_G[binding[1]]
+                button:GetScript("OnClick")(button,binding[2],down)
+                return true
+            end
+            function HOST.ShortcutPress(key)
+                key=key or W.QuickMove.boundKey or "PAD3"
+                HOST.ShortcutEdge(key,true);HOST.ShortcutEdge(key,false)
+            end
             function HOST.MovePress()QuickMoveBinding("down");QuickMoveBinding("up")end
             HOST.bagButton=CreateFrame("ItemButton",nil,UIParent)
             HOST.bagButton.buttonContext="ButtonContext_ContainerFrameItemButton"
@@ -85,140 +102,228 @@ class QuickMoveTests(unittest.TestCase):
                 BankFrame:Hide();MailFrame:Show();HOST.MoveEvent("MAIL_SHOW")
                 HOST.selected=HOST.bagButton;HOST.MoveTick()
             end
+            -- Track anchors on the prompt frame so tests verify slot attachment.
+            local setPoint=W.QuickMove.prompt.SetPoint
+            function W.QuickMove.prompt:SetPoint(point,rel,relPoint,x,y)
+                self.anchor={point,rel,relPoint,x,y}
+                return setPoint(self,point,rel,relPoint,x,y)
+            end
         ''')
 
     def run_lua(self, code):
         self.env.run_lua(code)
 
-    def test_deposit_to_active_bank_and_withdraw_highlighted_stack(self):
+    def test_contextual_controller_shortcut_moves_between_bank_and_bags_with_inline_prompt(self):
         self.run_lua('''
-            HOST.OpenBank();assert(W.QuickMove.button:IsShown())
-            assert(W.QuickMove.button:GetText()==W.L["Move to bank"])
-            HOST.MovePress();assert(#HOST.moves==1 and HOST.moves[1][1]==0 and HOST.moves[1][2]==1)
+            assert(W.QuickMove.button==nil and W.QuickMove.prompt and W.QuickMove.prompt:IsObjectType("Frame"))
+            HOST.OpenBank()
+            local p=W.QuickMove.prompt
+            assert(p:IsShown() and p.text:GetText()==W.L["To bank"])
+            assert(p.anchor[1]=="TOP" and p.anchor[2]==HOST.bagButton and p.anchor[3]=="BOTTOM")
+            assert(p.icon:IsShown() and p.icon.atlas==W.Input:TokenIcon("PAD3"))
+            assert(W.QuickMove.boundKey=="PAD3" and W.QuickMove.inputOwner.binds.PAD3)
+            HOST.ShortcutPress("PAD3")
+            assert(#HOST.moves==1 and HOST.moves[1][1]==0 and HOST.moves[1][2]==1)
             assert(HOST.moves[1][4]==Enum.BankType.Character and HOST.moves[1][5]==false)
-            HOST.bankType=Enum.BankType.Account;HOST.MoveTick();HOST.MovePress()
+            assert(not p:IsShown() and not W.QuickMove.boundKey and not next(W.QuickMove.inputOwner.binds))
+            HOST.bankType=Enum.BankType.Account;HOST.MoveTick();HOST.ShortcutPress("PAD3")
             assert(HOST.moves[2][4]==Enum.BankType.Account)
             HOST.selected=HOST.bankButton;HOST.MoveTick()
-            assert(W.QuickMove.button:GetText()==W.L["Move to bags"])
-            HOST.MovePress();assert(#HOST.moves==3 and HOST.moves[3][1]==6 and HOST.moves[3][4]==nil)
+            assert(p:IsShown() and p.text:GetText()==W.L["To bags"])
+            assert(p.anchor[2]==HOST.bankButton)
+            HOST.ShortcutPress("PAD3")
+            assert(#HOST.moves==3 and HOST.moves[3][1]==6 and HOST.moves[3][4]==nil)
         ''')
 
-    def test_mail_attaches_from_inbox_tab_without_sending_and_removes_draft_attachment(self):
+    def test_mail_attaches_from_bags_but_keeps_native_controls_on_mail_slots(self):
         self.run_lua('''
             HOST.OpenMail();assert(not SendMailFrame:IsShown())
-            assert(W.QuickMove.button:GetText()==W.L["Attach to mail"])
-            HOST.MovePress();assert(#HOST.moves==1 and HOST.mailSwitches==1 and SendMailFrame:IsShown())
+            local p=W.QuickMove.prompt
+            assert(p:IsShown() and p.text:GetText()==W.L["To mail"] and W.QuickMove.boundKey=="PAD3")
+            HOST.ShortcutPress("PAD3")
+            assert(#HOST.moves==1 and HOST.mailSwitches==1 and SendMailFrame:IsShown())
             assert(not SendMailNameEditBox:HasFocus())
+            -- Mail attachment slots must NOT steal PAD3 (native Send / Reply).
             HOST.outgoing={link="|Hitem:2589|h[Linen]|h",count=10}
-            HOST.selected=HOST.sendButton;HOST.MoveTick();HOST.MovePress()
-            assert(HOST.removed[1]==1 and HOST.removed[2]==true and #HOST.moves==1)
+            HOST.selected=HOST.sendButton;HOST.MoveTick()
+            assert(not p:IsShown() and not W.QuickMove.boundKey and not next(W.QuickMove.inputOwner.binds))
+            assert(not HOST.ShortcutEdge("PAD3",true) and HOST.removed==nil)
+            OpenMailFrame:Show();HOST.inbox={link="|Hitem:5|h[Inbox]|h",count=2}
+            HOST.selected=HOST.inboxButton;HOST.MoveTick()
+            assert(not p:IsShown() and not W.QuickMove.boundKey)
+            assert(not HOST.ShortcutEdge("PAD3",true) and HOST.taken==nil)
         ''')
 
-    def test_open_mail_takes_only_selected_attachment_and_keeps_native_cod_confirmation(self):
+    def test_mouse_mode_hides_prompt_while_manual_keyboard_binding_still_works(self):
         self.run_lua('''
-            HOST.OpenMail();OpenMailFrame:Show();HOST.inbox={link="|Hitem:5|h[Inbox]|h",count=2}
-            HOST.selected=HOST.inboxButton;HOST.MoveTick();HOST.MovePress()
-            assert(HOST.taken[1]==1 and HOST.taken[2]==1 and #HOST.moves==0)
-            HOST.taken=nil;HOST.inbox.cod=100;HOST.MoveTick();HOST.MovePress()
-            assert(HOST.codPrompt and HOST.taken==nil)
+            HOST.OpenBank();assert(W.QuickMove.prompt:IsShown() and W.QuickMove.boundKey=="PAD3")
+            HOST.mode=0;HOST.mouse=HOST.bagButton
+            HOST.MoveEvent("INPUT_DEVICE_INTERFACE_TRANSITION")
+            assert(not W.QuickMove.prompt:IsShown() and not W.QuickMove.boundKey and not next(W.QuickMove.inputOwner.binds))
+            HOST.MovePress();assert(#HOST.moves==1)
+            HOST.OpenMail();HOST.mode=0;OpenMailFrame:Show()
+            HOST.inbox={link="|Hitem:5|h[Inbox]|h",count=2};HOST.mouse=HOST.inboxButton
+            HOST.MovePress();assert(HOST.taken[1]==1 and HOST.taken[2]==1)
+            HOST.taken=nil;HOST.inbox.cod=100;HOST.MovePress();assert(HOST.codPrompt and HOST.taken==nil)
+            OpenMailFrame:Hide();SendMailFrame:Show()
+            HOST.outgoing={link="|Hitem:2589|h[Linen]|h",count=10};HOST.mouse=HOST.sendButton
+            HOST.MovePress();assert(HOST.removed[1]==1 and HOST.removed[2]==true)
         ''')
 
     def test_native_refundable_account_bank_confirmation_is_retained(self):
         self.run_lua('''
-            HOST.OpenBank();HOST.bankType=2;HOST.refundable=true;HOST.MoveTick();HOST.MovePress()
+            HOST.OpenBank();HOST.bankType=2;HOST.refundable=true;HOST.MoveTick();HOST.ShortcutPress("PAD3")
             assert(#HOST.moves==0 and HOST.popup.name=="ACCOUNT_BANK_DEPOSIT_NO_REFUND_CONFIRM")
             assert(HOST.popup.data.itemToDeposit.guid=="linen-1")
         ''')
 
-    def test_recycled_identical_item_changed_stack_tab_and_focus_reject_release(self):
+    def test_recycled_identical_item_changed_stack_tab_focus_and_preheld_key_reject_release(self):
         self.run_lua('''
-            HOST.OpenBank();QuickMoveBinding("up");assert(#HOST.moves==0)
-            QuickMoveBinding("down");HOST.items[0][1].guid="identical-replacement";QuickMoveBinding("up")
+            -- Pre-held button when moving onto an item must not fire on release.
+            HOST.keys.PAD3=true;HOST.OpenBank()
+            assert(W.QuickMove.waitForUp=="PAD3")
+            HOST.keys.PAD3=false;HOST.ShortcutEdge("PAD3",false);assert(#HOST.moves==0)
+            -- Orphan release without press does nothing.
+            HOST.ShortcutEdge("PAD3",false);assert(#HOST.moves==0)
+            -- Recycled item GUID replacement rejects release.
+            HOST.ShortcutEdge("PAD3",true);HOST.items[0][1].guid="identical-replacement";HOST.ShortcutEdge("PAD3",false)
             assert(#HOST.moves==0)
-            HOST.MoveTick();QuickMoveBinding("down");HOST.items[0][1].stackCount=9;QuickMoveBinding("up")
+            -- Stack count change rejects release.
+            HOST.MoveTick();HOST.ShortcutEdge("PAD3",true);HOST.items[0][1].stackCount=9;HOST.ShortcutEdge("PAD3",false)
             assert(#HOST.moves==0)
-            HOST.MoveTick();QuickMoveBinding("down");HOST.bankType=2;QuickMoveBinding("up")
+            -- Active bank tab change rejects release.
+            HOST.MoveTick();HOST.ShortcutEdge("PAD3",true);HOST.bankType=2;HOST.ShortcutEdge("PAD3",false)
             assert(#HOST.moves==0)
-            HOST.MoveTick();QuickMoveBinding("down");HOST.selected=HOST.bankButton;QuickMoveBinding("up")
+            -- Sliding focus to another item while held rejects release.
+            HOST.MoveTick();HOST.ShortcutEdge("PAD3",true);HOST.selected=HOST.bankButton;HOST.ShortcutEdge("PAD3",false)
             assert(#HOST.moves==0)
-            HOST.MoveTick();QuickMoveBinding("down");QuickMoveBinding("down");QuickMoveBinding("up");QuickMoveBinding("up")
+            -- Overlapping / repeated down events still move at most once.
+            HOST.MoveTick();HOST.ShortcutEdge("PAD3",true);HOST.ShortcutEdge("PAD3",true)
+            HOST.ShortcutEdge("PAD3",false);HOST.ShortcutEdge("PAD3",false)
             assert(#HOST.moves==1)
         ''')
 
-    def test_close_inventory_update_disconnect_and_mode_change_cancel_pending_press(self):
+    def test_close_inventory_update_disconnect_mode_change_and_combat_cancel_and_clear_bindings(self):
         self.run_lua('''
             for _,event in ipairs({"BANKFRAME_CLOSED","BAG_UPDATE_DELAYED","GAME_PAD_DISCONNECTED","INPUT_DEVICE_INTERFACE_TRANSITION"})do
-                HOST.OpenBank();QuickMoveBinding("down");HOST.MoveEvent(event);QuickMoveBinding("up")
+                HOST.OpenBank();HOST.ShortcutEdge("PAD3",true);HOST.MoveEvent(event);HOST.ShortcutEdge("PAD3",false)
                 assert(#HOST.moves==0)
             end
-            HOST.OpenBank();QuickMoveBinding("down");HOST.mode=0;QuickMoveBinding("up");assert(#HOST.moves==0)
-            HOST.mode=1;HOST.OpenMail();OpenMailFrame:Show()
-            HOST.inbox={link="|Hitem:5|h[Inbox]|h",count=2};HOST.selected=HOST.inboxButton
-            HOST.MoveTick();QuickMoveBinding("down");InboxFrame.openMailID=2;QuickMoveBinding("up")
-            assert(HOST.taken==nil)
+            HOST.OpenBank();HOST.ShortcutEdge("PAD3",true);HOST.mode=0;HOST.ShortcutEdge("PAD3",false);assert(#HOST.moves==0)
+            assert(not W.QuickMove.boundKey and not next(W.QuickMove.inputOwner.binds))
+            HOST.mode=1;HOST.OpenBank()
+            local owner=W.QuickMove.inputOwner
+            HOST.combat=true
+            local body=owner:GetAttribute("_onstate-quickmove-combat")
+            local callback=assert(loadstring("return function(self,newstate) "..body.." end"))()
+            callback(owner,"blocked")
+            assert(not W.QuickMove.boundKey and not W.QuickMove.prompt:IsShown() and not next(owner.binds))
+            HOST.combat=false
         ''')
 
-    def test_combat_cursor_spell_targeting_locked_full_ui_and_disabled_do_not_use_item(self):
+    def test_combat_cursor_spell_targeting_locked_windows_and_disabled_do_not_use_item(self):
         self.run_lua('''
             HOST.OpenBank()
             for _,key in ipairs({"combat","cursor","targeting"})do
-                HOST[key]=true;HOST.MoveTick();HOST.MovePress()
-                assert(not W.QuickMove.button:IsShown()and #HOST.moves==0);HOST[key]=nil
+                HOST[key]=true;HOST.MoveTick();HOST.ShortcutPress("PAD3")
+                assert(not W.QuickMove.prompt:IsShown() and not W.QuickMove.boundKey and #HOST.moves==0);HOST[key]=nil
             end
-            HOST.items[0][1].isLocked=true;HOST.MoveTick();HOST.MovePress();assert(#HOST.moves==0)
-            HOST.items[0][1].isLocked=false;HOST.canBank=false;HOST.MovePress();assert(#HOST.moves==0)
-            HOST.canBank=true;W.db.quickMove=false;HOST.MovePress();assert(#HOST.moves==0)
-            W.db.quickMove=true;MailFrame:Show();HOST.MoveEvent("MAIL_SHOW");HOST.MovePress();assert(#HOST.moves==0)
-            MailFrame:Hide();HOST.MoveTick();QuickMoveBinding("down");HOST.combat=true;QuickMoveBinding("up")
+            HOST.items[0][1].isLocked=true;HOST.MoveTick();HOST.ShortcutPress("PAD3");assert(#HOST.moves==0)
+            HOST.items[0][1].isLocked=false;HOST.canBank=false;HOST.MoveTick();HOST.ShortcutPress("PAD3");assert(#HOST.moves==0)
+            HOST.canBank=true;W.db.quickMove=false;HOST.MoveTick();HOST.ShortcutPress("PAD3");assert(#HOST.moves==0)
+            W.db.quickMove=true;MailFrame:Show();HOST.MoveEvent("MAIL_SHOW");HOST.MoveTick();HOST.ShortcutPress("PAD3");assert(#HOST.moves==0)
+            MailFrame:Hide();HOST.MoveTick();HOST.ShortcutEdge("PAD3",true);HOST.combat=true;HOST.ShortcutEdge("PAD3",false)
             assert(#HOST.moves==0)
-            HOST.combat=false;BankFrame:Hide();HOST.MoveTick();HOST.MovePress();assert(#HOST.moves==0)
+            HOST.combat=false;BankFrame:Hide();HOST.MoveTick();HOST.ShortcutPress("PAD3");assert(#HOST.moves==0)
+            HOST.OpenBank();W.Launcher:Open("launcher");HOST.MoveTick()
+            assert(not W.QuickMove.prompt:IsShown() and not W.QuickMove.boundKey)
+            W.Launcher:Close()
         ''')
 
-    def test_mail_send_lock_empty_slots_foreign_fields_and_unrelated_buttons_are_ignored(self):
+    def test_mail_send_lock_empty_slots_and_unrelated_buttons_release_shortcut(self):
         self.run_lua('''
-            HOST.OpenMail();HOST.MoveEvent("MAIL_LOCK_SEND_ITEMS");HOST.MovePress();assert(#HOST.moves==0)
-            HOST.MoveEvent("MAIL_UNLOCK_SEND_ITEMS");HOST.MoveTick();HOST.MovePress();assert(#HOST.moves==1)
-            HOST.selected=HOST.sendButton;HOST.MoveTick();HOST.MovePress();assert(HOST.removed==nil)
-            OpenMailFrame:Show();HOST.selected=HOST.inboxButton;HOST.MoveTick();HOST.MovePress();assert(HOST.taken==nil)
-            HOST.selected=HOST.bagButton;HOST.items[0][1]=nil;HOST.MoveTick();HOST.MovePress();assert(#HOST.moves==1)
-            HOST.OpenBank();HOST.selected=CreateFrame("Button",nil,UIParent);HOST.MoveTick();HOST.MovePress()
-            assert(not W.QuickMove.button:IsShown()and #HOST.moves==1)
+            HOST.OpenMail();HOST.MoveEvent("MAIL_LOCK_SEND_ITEMS");HOST.MoveTick();HOST.ShortcutPress("PAD3");assert(#HOST.moves==0)
+            HOST.MoveEvent("MAIL_UNLOCK_SEND_ITEMS");HOST.MoveTick();HOST.ShortcutPress("PAD3");assert(#HOST.moves==1)
+            HOST.selected=HOST.bagButton;HOST.items[0][1]=nil;HOST.MoveTick()
+            assert(not W.QuickMove.prompt:IsShown() and not W.QuickMove.boundKey)
+            HOST.OpenBank();HOST.selected=CreateFrame("Button",nil,UIParent);HOST.MoveTick()
+            assert(not W.QuickMove.prompt:IsShown() and not W.QuickMove.boundKey)
         ''')
 
-    def test_mouse_button_retains_explicit_item_and_rechecks_replacement(self):
+    def test_binding_editor_remapping_unbinding_reset_styles_and_persistence(self):
         self.run_lua('''
-            HOST.OpenBank();HOST.mode=0;HOST.mouse=HOST.bagButton;HOST.MoveTick()
-            local b=W.QuickMove.button;assert(b:IsShown())
-            HOST.mouse=b;HOST.MoveTick();b:GetScript("OnClick")(b,"LeftButton",true)
-            b:GetScript("OnClick")(b,"LeftButton",false);assert(#HOST.moves==1)
-            HOST.mouse=HOST.bagButton;HOST.MoveTick();HOST.mouse=b
-            b:GetScript("OnClick")(b,"LeftButton",true);HOST.items[0][1].guid="new"
-            b:GetScript("OnClick")(b,"LeftButton",false);assert(#HOST.moves==1)
+            local B=W.ControlBindings
+            local row=B.general[#B.general]
+            assert(row[1]=="WEC_QUICK_MOVE")
+            local native={K="WEC_QUICK_MOVE",PAD5="WEC_QUICK_MOVE"}
+            function GetBindingKey(action)
+                if action=="WEC_QUICK_MOVE" then
+                    if HOST.moveKey or HOST.moveKey2 then return HOST.moveKey,HOST.moveKey2 end
+                    local t={};for k,v in pairs(native) do if v==action then t[#t+1]=k end end;table.sort(t);return unpack(t)
+                end
+            end
+            function SetBinding(key,action) native[key]=action; return true end
+            function GetCurrentBindingSet() return 2 end
+            function SaveBindings(n) assert(n==2) end
+            assert(W.db.quickMove and W.db.quickMoveButton=="PAD3" and HOST.settings.WEC_quickMove)
+            -- Legacy native gamepad binding is surfaced until remapped, then cleared without touching keyboard slot.
+            assert(B.Get("general",row,"pad")=="PAD5" and B.Get("general",row,"key")=="K")
+            assert(B.Assign("general",row,"pad","PAD3"))
+            assert(native.PAD5==nil and native.K=="WEC_QUICK_MOVE" and B.Get("general",row,"pad")=="PAD3")
+            -- PlayStation style renders Square icon matching the user's screenshot.
+            W.db.style="PlayStation";W.Input:Refresh();HOST.OpenBank()
+            assert(W.QuickMove.prompt.icon.atlas=="gamepad-ps-buttonsquare-normal")
+            -- Remapping in Controller Bindings updates contextual shortcut and prompt without native global conflicts.
+            local ok,err=B.Assign("general",row,"pad","PADDUP")
+            assert(not ok and err==W.L["D-pad directions are reserved for navigation."])
+            assert(B.Assign("general",row,"pad","PADLSTICK"))
+            assert(W.db.quickMoveButton=="PADLSTICK" and B.Get("general",row,"pad")=="PADLSTICK")
+            HOST.MoveTick()
+            assert(W.QuickMove.boundKey=="PADLSTICK" and W.QuickMove.prompt.icon.atlas==W.Input:TokenIcon("PADLSTICK"))
+            HOST.ShortcutPress("PADLSTICK");assert(#HOST.moves==1)
+            -- Unbinding hides the prompt and leaves no override bound.
+            assert(B.Assign("general",row,"pad",""))
+            HOST.MoveTick()
+            assert(not W.QuickMove.prompt:IsShown() and not W.QuickMove.boundKey)
+            -- Resetting restores PAD3 and clears native bindings.
+            assert(B.ResetGeneral() and W.db.quickMoveButton=="PAD3" and native.K==nil)
+            HOST.MoveTick();assert(W.QuickMove.boundKey=="PAD3" and W.QuickMove.prompt:IsShown())
+            -- Explicit native pad key on WEC_QUICK_MOVE overrides default; keyboard key leaves PAD3 active in controller mode.
+            HOST.moveKey="K";HOST.MoveTick();assert(W.QuickMove.boundKey=="PAD3")
+            HOST.moveKey2="PAD4";HOST.MoveTick()
+            assert(W.QuickMove.boundKey=="PAD4" and W.QuickMove.prompt.icon.atlas==W.Input:TokenIcon("PAD4"))
+            HOST.moveKey,HOST.moveKey2=nil,nil
+            -- Settings disable & SavedVariables normalization.
+            HOST.settings.WEC_quickMove:SetValue(false);HOST.MoveTick()
+            assert(not W.QuickMove.prompt:IsShown() and not W.QuickMove.boundKey)
+            W.InitDB();assert(W.db.quickMove==false and W.db.quickMoveButton=="PAD3")
+            W.db.quickMove="invalid";W.db.quickMoveButton="PADDUP";W.InitDB()
+            assert(W.db.quickMove==true and W.db.quickMoveButton=="PAD3")
+            W.db.quickMoveButton="";W.InitDB();assert(W.db.quickMoveButton=="")
         ''')
 
-    def test_controller_to_mouse_handoff_keeps_shown_item_but_cancels_old_press(self):
+    def test_smart_navigation_select_button_hook_tracks_instantly_and_reasserts_override(self):
         self.run_lua('''
-            HOST.OpenBank();QuickMoveBinding("down");HOST.mode=0;HOST.mouse=W.QuickMove.button
-            HOST.MoveEvent("INPUT_DEVICE_INTERFACE_TRANSITION");QuickMoveBinding("up")
-            assert(#HOST.moves==0 and W.QuickMove.button:IsShown())
-            local b=W.QuickMove.button;b:GetScript("OnClick")(b,"LeftButton",true)
-            b:GetScript("OnClick")(b,"LeftButton",false);assert(#HOST.moves==1)
-        ''')
-
-    def test_settings_persistence_and_actual_binding_hint(self):
-        self.run_lua('''
-            assert(W.db.quickMove and HOST.settings.WEC_quickMove)
-            HOST.OpenBank();HOST.moveKey="PADLSTICK";HOST.MoveTick()
-            assert(W.QuickMove.button.hint.atlas==W.Input:TokenIcon("PADLSTICK"))
-            assert(W.QuickMove.button.hint:IsShown())
-            HOST.moveKey=nil;HOST.MoveTick();assert(not W.QuickMove.button.hint:IsShown())
-            HOST.moveKey="K";HOST.moveKey2="PAD3";HOST.MoveTick()
-            assert(W.QuickMove.button.hint.atlas==W.Input:TokenIcon("PAD3"))
-            HOST.mode=0;HOST.mouse=HOST.bagButton;HOST.MoveTick()
-            assert(W.QuickMove.button.keyLabel:GetText()=="K")
-            HOST.settings.WEC_quickMove:SetValue(false);HOST.MoveTick();assert(not W.QuickMove.button:IsShown())
-            W.InitDB();assert(W.db.quickMove==false)
-            W.db.quickMove="invalid";W.InitDB();assert(W.db.quickMove==true)
+            local bindCalls=0
+            local origBind=SetOverrideBindingClick
+            SetOverrideBindingClick=function(owner,priority,key,name,btn)
+                if owner==W.QuickMove.inputOwner then bindCalls=bindCalls+1 end
+                return origBind(owner,priority,key,name,btn)
+            end
+            function hooksecurefunc(tbl,method,hook)
+                local orig=tbl[method]
+                tbl[method]=function(...) local a,b,c=orig(...); hook(...); return a,b,c end
+            end
+            HOST.OpenBank()
+            assert(W.QuickMove.hookedNav)
+            local before=bindCalls
+            -- Moving via SmartNavigation:SelectButton updates anchor and re-asserts override immediately without waiting for OnUpdate.
+            SmartNavigation:SelectButton(HOST.bankButton)
+            assert(W.QuickMove.prompt:IsShown() and W.QuickMove.prompt.anchor[2]==HOST.bankButton)
+            assert(W.QuickMove.prompt.text:GetText()==W.L["To bags"] and bindCalls>before)
+            -- Selecting an unrelated button hides prompt and clears override immediately.
+            SmartNavigation:SelectButton(CreateFrame("Button",nil,UIParent))
+            assert(not W.QuickMove.prompt:IsShown() and not W.QuickMove.boundKey)
         ''')
 
 
