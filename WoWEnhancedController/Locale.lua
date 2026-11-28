@@ -6,7 +6,7 @@ W.Locale = { code = aliases[locale] or locale, client = locale }
 -- saved phrases, names, macro text and stable action/context IDs never pass here.
 local aliasesForLabels = { primary="Select", back="Back", delete="Delete", shift="Shift", left="Left", right="Right",
     space="Space", symbols="Symbols", clear="Clear all", confirm="Send / Done", library="Assign mode",
-    phrases="Phrase layer", phrasesLeft="Left messages", phrasesRight="Right messages",
+    phrases="Aim quick actions", phrasesLeft="Previous quick page", phrasesRight="Next quick page",
     focus="Focus", context="This context", chat="All chat", global="All contexts", default="Default" }
 W.L = setmetatable({}, { __index = function(t, key)
     local display = aliasesForLabels[key]
@@ -23,13 +23,14 @@ local rows = {
     ruRU = { "йцукенгшщзх", "фывапролджэ", "ячсмитьбюё" },
 }
 local extras = {
-    deDE = "äöüß", frFR = "àâçéèêëîïôùûüÿœ", esES = "áéíóúüñ¿¡",
-    itIT = "àèéìòù", ptBR = "áàâãçéêíóôõú", ruRU = "ъыэё",
+    deDE = "äöüß", frFR = "àâæçéèêëîïôùûüÿœ", esES = "áéíóúüñ¿¡",
+    itIT = "àèéìòù", ptBR = "áàâãçéêíóôõúü", ruRU = "ъыэё",
+    zhCN = "，。！？、：；“”《》", zhTW = "，。！？、：；「」『』",
 }
 W.Locale.rows = rows[W.Locale.code] or { "qwertyuiop", "asdfghjkl", "zxcvbnm" }
 W.Locale.extras = extras[W.Locale.code]
-local lower = "àâäãçéèêëîïíôöòóõùûüúÿœñßйцукенгшщзхфывапролджэячсмитьбюёъ"
-local upper = "ÀÂÄÃÇÉÈÊËÎÏÍÔÖÒÓÕÙÛÜÚŸŒÑẞЙЦУКЕНГШЩЗХФЫВАПРОЛДЖЭЯЧСМИТЬБЮЁЪ"
+local lower = "æàâäãçéèêëîïíôöòóõùûüúÿœñßйцукенгшщзхфывапролджэячсмитьбюёъ"
+local upper = "ÆÀÂÄÃÇÉÈÊËÎÏÍÔÖÒÓÕÙÛÜÚŸŒÑẞЙЦУКЕНГШЩЗХФЫВАПРОЛДЖЭЯЧСМИТЬБЮЁЪ"
 local function characters(text)
     local result = {}
     for char in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do result[#result + 1] = char end

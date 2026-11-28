@@ -74,7 +74,7 @@ function SetOverrideBindingClick(frame,priority,key,name,button)
 end
 function ClearOverrideBindings(frame) assert(not HOST.combat);frame:ClearBindings() end
 function RegisterStateDriver(frame,key) frame:SetAttribute("state-"..key,"ready") end
-function methods:EnableMouse() end
+function methods:EnableMouse(on) self.mouseEnabled=on end
 function methods:EnableKeyboard(on) self.keyboardEnabled=on end
 function methods:SetPropagateKeyboardInput(on) self.propagateKeyboard=on end
 function methods:EnableMouseWheel(on) self.mouseWheelEnabled=on end
@@ -106,6 +106,7 @@ function methods:SetWordWrap(on) self.wordWrap=on end
 function methods:SetChecked(on) self.checked=on and true or false end
 function methods:GetChecked() return self.checked or false end
 function methods:SetHitRectInsets(...) self.hitInsets={...} end
+function methods:SetRotation(value) self.rotation=value end
 function methods:SetAtlas(atlas)
     assert(type(atlas)=="string" and atlas~="", "Texture:SetAtlas(): atlasName must be a nonempty string")
     self.atlas=atlas
